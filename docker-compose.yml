@@ -1,0 +1,44 @@
+version: '3.9'
+
+# Run the bot and its PostgreSQL database in Docker
+# Usage: docker compose up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vps-bot-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-vps_bot}
+      POSTGRES_USER: ${DB_USER:-vps_bot_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"   # Bind to localhost only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-vps_bot_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  bot:
+    build: .
+    container_name: vps-bot
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+    env_file:
+      - .env
+    volumes:
+      # Mount Docker socket so bot can manage containers on the host
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./logs:/app/logs
+    network_mode: host   # Needed to reach container SSH ports on host network
+
+volumes:
+  postgres_data:
